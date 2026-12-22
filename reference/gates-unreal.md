@@ -1,6 +1,6 @@
 # Quality gates for Unreal Engine C++
 
-**Status: build and test gates (1, 2) work today. The tool gates (3, 4, 5) do not support C++ yet** — crapper, dryer and mutator currently parse Clojure, Java, Go, TypeScript, Rust, Python and Swift only. C++ support is being built. Until it lands, report complexity, duplication and mutation as "gate unavailable for C++" instead of running the tools. Do not pretend the gate passed.
+**Status: build and test gates (1, 2) work today. crapper scores C++ complexity (gate 3, complexity half). C++ coverage, dryer and mutator (gates 3 coverage, 4, 5) are not built yet.** Report each missing gate as "gate unavailable for C++" instead of running the tool. Do not pretend the gate passed.
 
 Commands use placeholders. Fill them from the project's own instructions. Never hard-code a project name, module or path.
 
@@ -27,12 +27,17 @@ Commands use placeholders. Fill them from the project's own instructions. Never 
 - `<filter>` is a test name prefix from the project's test module. Where tests live is a project decision — read it from the project's instructions.
 - One filter at a time. A full `""` filter runs the whole suite and can take hours.
 
-## 3. crapper — complexity and coverage — **planned, not built**
+## 3. crapper — complexity works, coverage **planned, not built**
 
-C++/UE parsing (macro-aware tree-sitter front end) is implemented in the fork but not yet wired into scoring; coverage needs a Cobertura reader. Until then:
+```
+crapper --no-coverage <changed .cpp/.h files, or the module's Source dir>
+```
 
-- Report per-file complexity and duplication as unavailable. Do not run `crapper` on C++ and report its output as meaningful.
-- When it ships: run on the source roots the project declares, CRAP threshold 10, coverage from OpenCppCoverage on a Debug/DebugGame editor build.
+- Unreal macros are understood. A file under a `*.uproject`, `*.uplugin` or `*.Build.cs` gets the Unreal rules; generated files (`*.generated.h`, `*.gen.cpp`, `Intermediate/`), build output and `ThirdParty/` are skipped. Test files (`*Test(s).cpp`, `*.spec.cpp`, `Test/`, `*Tests` modules) are skipped unless named explicitly.
+- Gate: every function you wrote or changed has CC below 10. CC is a floor for CRAP, so a function at CC 10 or more fails whatever its coverage. Split it.
+- A line `C++ parse error inside <function>` on stderr means that function's CC may be wrong. Read the function yourself and say so in the report.
+- Coverage is not built for C++ yet. Without `--no-coverage`, C++ functions score 0% and crapper warns. Report coverage as "gate unavailable for C++". A project that already produces LCOV may pass it with `--coverage-command`.
+- When coverage ships: OpenCppCoverage on a Development Editor build (section 1), CRAP threshold 10.
 
 ## 4. dryer — duplication — **planned, not built**
 

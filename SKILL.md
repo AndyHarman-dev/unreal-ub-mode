@@ -155,6 +155,6 @@ Every time you are asked to make a change follow:
 
 * Detect the language before applying the gates.
 * C++ in an Unreal Engine project (a `*.uproject` or `*.Build.cs` is present): read `reference/unreal.md` for the principle-to-UE mapping and `reference/gates-unreal.md` for build, test and tool commands, including which tool gates exist for C++ today.
-* C++ without an Unreal Engine marker: apply the principles; report complexity, duplication and mutation gates as unavailable.
+* C++ without an Unreal Engine marker: apply the principles; run `crapper --no-coverage` for complexity as in `reference/gates-unreal.md` section 3; report coverage, duplication and mutation gates as unavailable.
 * Other languages: the principles above apply unchanged; use the tool profile for that language.
 * Project-specific rules (where tests live, which module owns what, VCS, build targets) come from the project's own instructions. Never assume them.
