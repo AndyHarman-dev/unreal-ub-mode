@@ -35,7 +35,25 @@ crapper --no-coverage <changed .cpp/.h files, or the module's Source dir>
 
 - Unreal macros are understood. A file under a `*.uproject`, `*.uplugin` or `*.Build.cs` gets the Unreal rules; generated files (`*.generated.h`, `*.gen.cpp`, `Intermediate/`), build output and `ThirdParty/` are skipped. Test files (`*Test(s).cpp`, `*.spec.cpp`, `Test/`, `*Tests` modules) are skipped unless named explicitly.
 - Gate: every function you wrote or changed has CC below 10. CC is a floor for CRAP, so a function at CC 10 or more fails whatever its coverage. Split it.
-- A line `C++ parse error inside <function>` on stderr means that function's CC may be wrong. Read the function yourself and say so in the report.
+- A line `C++ parse error inside <function> (line N)` on stderr means that function's CC may be wrong. Read line N. When a project macro causes it, propose a `[macros]` entry (below) to the project owner instead of ignoring the warning; otherwise read the function yourself and say so in the report.
+
+### Project macros: `.ubmode/unreal.toml`
+
+The engine's own macros are built in (`UCLASS`, `UPROPERTY`, `DECLARE_*`, `check`/`ensure`, `UE_LOG`, `TEXT`, `ON_SCOPE_EXIT`, ...). A project adds its own in the nearest `.ubmode/unreal.toml` above the source file, a project-owned file committed with the project:
+
+```toml
+[macros]
+erase = ["MY_DIAG_PREFIX"]     # blank NAME, and NAME(...) when written as a call
+stub  = ["MY_DECLARE_THING"]   # NAME(...) becomes an empty declaration `;`
+keep  = ["SOME_NAME"]          # never rewrite NAME, which switches a built-in rule off
+
+[macros.rewrite]               # replace the name alone with C++ that parses
+MY_SCOPE_GUARD = "[&]()"       # MY_SCOPE_GUARD { ... }; becomes a lambda statement
+```
+
+- Which to use: a prefix or decoration that adds nothing to control flow → `erase`. A declaration macro (declares a type, a delegate, a log category) → `stub`. A macro that opens a block or stands for a construct → `rewrite` with the smallest C++ that has the same shape. Its decisions then count toward the enclosing function.
+- A rewrite must be no longer, in UTF-8 bytes, than the macro name, so line numbers stay exact. `[&]()` (5 bytes) fits nearly any name; `auto _=[&]()` needs 12.
+- A project's names take precedence over the built-in patterns. Every mistake in the file (unknown key, bad name, rewrite too long, one name in two lists) stops the run with the file and key named.
 - Coverage is not built for C++ yet. Without `--no-coverage`, C++ functions score 0% and crapper warns. Report coverage as "gate unavailable for C++". A project that already produces LCOV may pass it with `--coverage-command`.
 - When coverage ships: OpenCppCoverage on a Development Editor build (section 1), CRAP threshold 10.
 
