@@ -1,6 +1,6 @@
 # Quality gates for Unreal Engine C++
 
-**Status: build and test gates (1, 2) work today. crapper scores C++ complexity (gate 3, complexity half). C++ coverage, dryer and mutator (gates 3 coverage, 4, 5) are not built yet.** Report each missing gate as "gate unavailable for C++" instead of running the tool. Do not pretend the gate passed.
+**Status: build, test and crapper gates (1, 2, 3) work today; crapper measures C++ complexity and, for Unreal projects on Windows, coverage. dryer and mutator (gates 4, 5) do not support C++ yet.** Report each missing gate as "gate unavailable for C++" instead of running the tool. Do not pretend the gate passed.
 
 Commands use placeholders. Fill them from the project's own instructions. Never hard-code a project name, module or path.
 
@@ -27,11 +27,20 @@ Commands use placeholders. Fill them from the project's own instructions. Never 
 - `<filter>` is a test name prefix from the project's test module. Where tests live is a project decision — read it from the project's instructions.
 - One filter at a time. A full `""` filter runs the whole suite and can take hours.
 
-## 3. crapper — complexity works, coverage **planned, not built**
+## 3. crapper — complexity and coverage
 
 ```
-crapper --no-coverage <changed .cpp/.h files, or the module's Source dir>
+crapper --test-filter <filter> <changed .cpp/.h files, or the module's Source dir>
+crapper --no-coverage <same>        # complexity only, no editor run
 ```
+
+Coverage (Unreal, Windows):
+- crapper checks the build first. Every module that owns a scored file must be in its `Binaries/Win64/UnrealEditor.modules` with a DLL newer than the module's sources. Otherwise it stops with `build stale: rebuild first` and exit 3. Rebuild (section 1), then rerun. Never report that as 0%.
+- It runs OpenCppCoverage around `UnrealEditor-Cmd` twice: once with no test (the startup baseline, cached per build in `<Project>/Saved/ubmode/`) and once with `<filter>`. Lines the editor runs while starting are left out. A function that only startup runs scores 0%, so read 0% on module-startup or registration code with that in mind.
+- `<filter>` is the automation test prefix for the code you changed, as in section 2. Without `--test-filter` or `[tests] default_filter` crapper stops with exit 3 rather than run the whole suite.
+- Results come from `index.json`. Failed tests are listed and their coverage still counts; report them as test failures (gate 2).
+- Exit 3 with `C++ coverage could not be measured: ...` means the gate is unavailable for this run; say why, from that message. Settings: `[project]`, `[tests]`, `[coverage]` in `.ubmode/unreal.toml` (below).
+- Cost: two editor boots on the first run after a build, one after that.
 
 - Unreal macros are understood. A file under a `*.uproject`, `*.uplugin` or `*.Build.cs` gets the Unreal rules; generated files (`*.generated.h`, `*.gen.cpp`, `Intermediate/`), build output and `ThirdParty/` are skipped. Test files (`*Test(s).cpp`, `*.spec.cpp`, `Test/`, `*Tests` modules) are skipped unless named explicitly.
 - Gate: every function you wrote or changed has CC below 10. CC is a floor for CRAP, so a function at CC 10 or more fails whatever its coverage. Split it.
@@ -44,6 +53,17 @@ crapper --no-coverage <changed .cpp/.h files, or the module's Source dir>
 The engine's own macros are built in (`UCLASS`, `UPROPERTY`, `DECLARE_*`, `check`/`ensure`, `UE_LOG`, `TEXT`, `ON_SCOPE_EXIT`, ...). A project adds its own in the nearest `.ubmode/unreal.toml` above the source file, a project-owned file committed with the project:
 
 ```toml
+[project]                      # all optional: found from the .uproject when absent
+engine = "<engine root>"
+
+[tests]
+default_filter = "<automation test prefix>"   # --test-filter overrides it
+nullrhi = true                 # false for tests that need rendering
+timeout_seconds = 3600         # per editor run
+
+[coverage]
+opencppcoverage = "<path to OpenCppCoverage.exe>"
+
 [macros]
 erase = ["MY_DIAG_PREFIX"]     # blank NAME, and NAME(...) when written as a call
 stub  = ["MY_DECLARE_THING"]   # NAME(...) becomes an empty declaration `;`
