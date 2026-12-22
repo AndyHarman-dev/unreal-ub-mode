@@ -67,6 +67,10 @@ No C++ support yet. When it ships: default threshold 0.82 (review candidates fro
 
 No C++ support yet; when it ships it will need `--test-command` with the UE automation command from section 2 (there is no default C++ test command). Until then, judge test thoroughness by review: every branch of changed logic reached by an assertion.
 
+## Several agents at once
+
+The tools are safe to run from several agents at the same time, on different projects or one. Runs that execute a project's tests or edit its sources (coverage, mutation) take turns per project; a run that has to wait prints `Waiting for the test runs of <root>` and continues when the other finishes. Read-only runs (`--no-coverage`, dryer, mutator `--scan`) never wait. A first run that installs a tool's `.venv` makes the others wait for it. Do not delete a `target/.ubmode-tests.lock` file: the lock is an OS lock that its process releases on exit, the file itself is harmless.
+
 ## Log and report
 
 Record every command, its exit code and the summary line of its output. Report failures with the relevant lines, never as "passed" without the output.
