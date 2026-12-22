@@ -37,6 +37,8 @@ crapper --no-coverage <changed .cpp/.h files, or the module's Source dir>
 - Gate: every function you wrote or changed has CC below 10. CC is a floor for CRAP, so a function at CC 10 or more fails whatever its coverage. Split it.
 - A line `C++ parse error inside <function> (line N)` on stderr means that function's CC may be wrong. Read line N. When a project macro causes it, propose a `[macros]` entry (below) to the project owner instead of ignoring the warning; otherwise read the function yourself and say so in the report.
 
+- A line `scored <function> with the first branch of each #if` means the function did not parse with every `#if` branch in place, so crapper scored the first branch only (the `#else` for `#if 0`). Its CC leaves out decisions in the other branches; mention it when that function is part of the change.
+
 ### Project macros: `.ubmode/unreal.toml`
 
 The engine's own macros are built in (`UCLASS`, `UPROPERTY`, `DECLARE_*`, `check`/`ensure`, `UE_LOG`, `TEXT`, `ON_SCOPE_EXIT`, ...). A project adds its own in the nearest `.ubmode/unreal.toml` above the source file, a project-owned file committed with the project:
