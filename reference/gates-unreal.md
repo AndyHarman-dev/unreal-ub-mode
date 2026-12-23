@@ -37,7 +37,7 @@ crapper --no-coverage <same>        # complexity only, no editor run
 Coverage (Unreal, Windows):
 - crapper checks the build first. Every module that owns a scored file must be in its `Binaries/Win64/UnrealEditor.modules` with a DLL newer than the module's sources. Otherwise it stops with `build stale: rebuild first` and exit 3. Rebuild (section 1), then rerun. Never report that as 0%.
 - It runs OpenCppCoverage around `UnrealEditor-Cmd` twice: once with no test (the startup baseline, cached per build in `<Project>/Saved/ubmode/`) and once with `<filter>`. Lines the editor runs while starting are left out. A function that only startup runs scores 0%, so read 0% on module-startup or registration code with that in mind.
-- `<filter>` is the automation test prefix for the code you changed, as in section 2. Without `--test-filter` or `[tests] default_filter` crapper stops with exit 3 rather than run the whole suite.
+- Use an explicit `--test-filter`, a matching `[tests.map]` entry, or `[tests] default_filter`, in that order. Without a filter crapper stops with exit 3 rather than run the whole suite. If selected files resolve to different filters, run the groups separately or give an explicit filter that covers them all.
 - Results come from `index.json`. Failed tests are listed and their coverage still counts; report them as test failures (gate 2).
 - Exit 3 with `C++ coverage could not be measured: ...` means the gate is unavailable for this run; say why, from that message. Settings: `[project]`, `[tests]`, `[coverage]` in `.ubmode/unreal.toml` (below).
 - Cost: two editor boots on the first run after a build, one after that.
@@ -48,18 +48,22 @@ Coverage (Unreal, Windows):
 
 - A line `scored <function> with the first branch of each #if` means the function did not parse with every `#if` branch in place, so crapper scored the first branch only (the `#else` for `#if 0`). Its CC leaves out decisions in the other branches; mention it when that function is part of the change.
 
-### Project macros: `.ubmode/unreal.toml`
+### Project settings: `.ubmode/unreal.toml`
 
-The engine's own macros are built in (`UCLASS`, `UPROPERTY`, `DECLARE_*`, `check`/`ensure`, `UE_LOG`, `TEXT`, `ON_SCOPE_EXIT`, ...). A project adds its own in the nearest `.ubmode/unreal.toml` above the source file, a project-owned file committed with the project:
+The nearest `.ubmode/unreal.toml` above a source file holds project-owned settings: test filters, coverage tooling, and custom macros. The engine's own macros are built in (`UCLASS`, `UPROPERTY`, `DECLARE_*`, `check`/`ensure`, `UE_LOG`, `TEXT`, `ON_SCOPE_EXIT`, ...).
 
 ```toml
 [project]                      # all optional: found from the .uproject when absent
 engine = "<engine root>"
 
 [tests]
-default_filter = "<automation test prefix>"   # --test-filter overrides it
+default_filter = "<automation test prefix>"   # optional fallback
 nullrhi = true                 # false for tests that need rendering
 timeout_seconds = 3600         # per editor run
+
+[tests.map]
+"Source/**/Inventory*.cpp" = "Project.Inventory"
+"Source/Runtime/Private/InventoryRules.cpp" = "Project.Inventory.Rules"
 
 [coverage]
 opencppcoverage = "<path to OpenCppCoverage.exe>"
@@ -76,8 +80,8 @@ MY_SCOPE_GUARD = "[&]()"       # MY_SCOPE_GUARD { ... }; becomes a lambda statem
 - Which to use: a prefix or decoration that adds nothing to control flow → `erase`. A declaration macro (declares a type, a delegate, a log category) → `stub`. A macro that opens a block or stands for a construct → `rewrite` with the smallest C++ that has the same shape. Its decisions then count toward the enclosing function.
 - A rewrite must be no longer, in UTF-8 bytes, than the macro name, so line numbers stay exact. `[&]()` (5 bytes) fits nearly any name; `auto _=[&]()` needs 12.
 - A project's names take precedence over the built-in patterns. Every mistake in the file (unknown key, bad name, rewrite too long, one name in two lists) stops the run with the file and key named.
-- Coverage is not built for C++ yet. Without `--no-coverage`, C++ functions score 0% and crapper warns. Report coverage as "gate unavailable for C++". A project that already produces LCOV may pass it with `--coverage-command`.
-- When coverage ships: OpenCppCoverage on a Development Editor build (section 1), CRAP threshold 10.
+- `[tests.map]` paths are relative to the directory containing `.ubmode/`. Use case-sensitive paths with `/`; `*` and `?` stay within a component, and `**` matches zero or more directories. Exact paths beat globs; applicable globs that name different tests are an error. The nearest config applies without merging with its parents.
+- An agent can propose entries by finding tests and checking the baseline and coverage for the associated source. The project owner reviews and commits its mapping. When a test is added, renamed, moved, or stops covering a mapped file, revisit the affected entries rather than remapping the whole project.
 
 ## 4. dryer — duplication
 
@@ -101,8 +105,9 @@ mutator --scan --no-coverage -s Source    # lists mutation sites per file
 ```
 
 - `--scan` works for C++ today: it lists every site (`==`/`!=`, boundary comparisons, arithmetic, `&&`/`||`, deleted `!` and unary `-`, `true`/`false`, `0`/`1`, and every `if`/`while`/`for`/`do` condition wrapped in `!()`). Excluded, as uncompilable or not runtime behavior: preprocessor lines, `constexpr`/`consteval`/`static_assert`, template arguments, array sizes, enum and `case` values, default arguments, and the arguments of `check`/`ensure`/`verify`/logging macros. Sites inside rewritten macros are dropped.
-- For execution, use an explicitly approved writable, disposable project workspace and an installed Win64 x64 shared Development Editor target. Do not opt in on a live checkout. With other editors closed, select one implementation file and at most 16 sites using `mutator --unreal-target <EditorTarget> --test-filter <Filter> --lines <Line,...> <File>`. Build and test the original source first; each compilable mutation is then rebuilt and tested in a fresh editor. The schema experiment is not a gate. Results from older runs are not reused.
+- For execution, use an explicitly approved writable, disposable project workspace and an installed Win64 x64 shared Development Editor target. Do not opt in on a live checkout. With other editors closed, select one implementation file and at most 16 sites using `mutator --unreal-target <EditorTarget> --lines <Line,...> <File>`. If no file mapping or default applies, add `--test-filter <Filter>`; an explicit filter always overrides the config. The same filter drives coverage, the original baseline and each fresh-editor trial. The schema experiment is not a gate. Results from older runs are not reused.
 - Count only completed trials from the selected build and test set. List compiler exclusions separately as unverified. A failed baseline, invalid build, crash, timeout or incomplete trial blocks the run; do not report an earlier snapshot as current. The tool restores the originals and rebuilds clean editor binaries before writing metrics. If `target/ubmut-pending.json` remains, stop and follow the tool README's recovery steps before using that workspace.
+- For costs, read `target/ubmut-*/timings.json` from the reported run directory. Keep mutant build time separate from coverage, editor trials, baseline, and clean rebuild. Compare `phase_seconds.mutant_build` across similar runs before recommending schema acceleration; it cannot save editor time just by reusing the binary.
 - Without an approved disposable workspace, report the execution gate as unavailable. Use the scan's site list to review whether every branch of changed logic is reached by an assertion.
 
 ## Several agents at once
