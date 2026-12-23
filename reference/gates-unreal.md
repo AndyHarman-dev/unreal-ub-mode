@@ -1,6 +1,6 @@
 # Quality gates for Unreal Engine C++
 
-**Status: build, test and crapper gates (1, 2, 3) work today; crapper measures C++ complexity and, for Unreal projects on Windows, coverage. dryer and mutator (gates 4, 5) do not support C++ yet.** Report each missing gate as "gate unavailable for C++" instead of running the tool. Do not pretend the gate passed.
+**Status: build, test, crapper and dryer gates (1–4) work today; crapper measures C++ complexity and, for Unreal projects on Windows, coverage. mutator (gate 5) scans C++ mutation sites (`--scan`); mutation runs are not built yet.** Report an unavailable part as "gate unavailable" instead of pretending it passed.
 
 Commands use placeholders. Fill them from the project's own instructions. Never hard-code a project name, module or path.
 
@@ -79,13 +79,30 @@ MY_SCOPE_GUARD = "[&]()"       # MY_SCOPE_GUARD { ... }; becomes a lambda statem
 - Coverage is not built for C++ yet. Without `--no-coverage`, C++ functions score 0% and crapper warns. Report coverage as "gate unavailable for C++". A project that already produces LCOV may pass it with `--coverage-command`.
 - When coverage ships: OpenCppCoverage on a Development Editor build (section 1), CRAP threshold 10.
 
-## 4. dryer — duplication — **planned, not built**
+## 4. dryer — duplication
 
-No C++ support yet. When it ships: default threshold 0.82 (review candidates from 0.8 upward), UE macro noise (UE_LOG, check/ensure, profiling macros) normalized, boilerplate such as `GetLifetimeReplicatedProps` ignored by default.
+```
+dryer --changed                     # the files you added or edited (git or Perforce)
+dryer -s Source -s Plugins          # a whole project; seconds, not minutes
+```
 
-## 5. mutator — test thoroughness — **planned, not built**
+- Default threshold 0.82. Review every candidate in the files you changed; a pair outside them is context, not a task.
+- Function bodies are compared. Logging, assert and profiling macros written as statements are left out, `LOCTEXT` is a literal, and boilerplate overrides (`GetLifetimeReplicatedProps`, `StartupModule`, `ShutdownModule`, `PostEditChangeProperty`, `IsDataValid`, `GetPrimaryAssetId`) are not compared.
+- A deliberate copy is marked `// dryer:ignore` on the line above the function. A name every class in the project repeats goes under `[dryer] ignore_functions` in `.ubmode/unreal.toml`; that is a project decision, so propose it instead of adding it.
+- Test files are skipped; `--include-tests` compares them too.
+- A stderr line `C++ parse error inside F` means F may hide a duplicate; fix it the same way as for crapper (section 3).
+- A large cluster (many functions that differ only in literals, such as rows of settings written as constructors) is one finding: name the cluster and its size, do not list its pairs.
+- `dryer --members` also compares the UPROPERTY bundles of UCLASS/USTRUCT bodies as their own kind of candidate. Use it when reviewing config structs: two classes carrying the same bundle are a candidate for one shared USTRUCT. It is opt-in because most reviews do not need it.
 
-No C++ support yet; when it ships it will need `--test-command` with the UE automation command from section 2 (there is no default C++ test command). Until then, judge test thoroughness by review: every branch of changed logic reached by an assertion.
+## 5. mutator — test thoroughness — **C++ scan only**
+
+```
+mutator --scan --no-coverage -s Source    # lists mutation sites per file
+```
+
+- `--scan` works for C++ today: it lists every site (`==`/`!=`, boundary comparisons, arithmetic, `&&`/`||`, deleted `!` and unary `-`, `true`/`false`, `0`/`1`, and every `if`/`while`/`for`/`do` condition wrapped in `!()`). Excluded, as uncompilable or not runtime behavior: preprocessor lines, `constexpr`/`consteval`/`static_assert`, template arguments, array sizes, enum and `case` values, default arguments, and the arguments of `check`/`ensure`/`verify`/logging macros. Sites inside rewritten macros are dropped.
+- A C++ mutation **run** (mutating and rebuilding) is not built yet — it needs the schemata runner (one compile for all mutants, one editor boot per batch). A run prints "mutation runs for C++ are not built yet" and exits 0 without mutating anything.
+- Until runs exist, judge test thoroughness by review: every branch of changed logic reached by an assertion, and the scan's site list as the checklist.
 
 ## Several agents at once
 
