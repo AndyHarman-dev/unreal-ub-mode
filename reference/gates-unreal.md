@@ -1,6 +1,6 @@
 # Quality gates for Unreal Engine C++
 
-**Status: build, test, crapper and dryer gates (1–4) work today; crapper measures C++ complexity and, for Unreal projects on Windows, coverage. mutator (gate 5) scans C++ mutation sites (`--scan`); mutation runs are not built yet.** Report an unavailable part as "gate unavailable" instead of pretending it passed.
+**Status: build, test, crapper and dryer gates (1–4) work today; crapper measures C++ complexity and, for Unreal projects on Windows, coverage. mutator (gate 5) scans C++ mutation sites and has an opt-in Win64 execution preview for disposable workspaces.** Report an unavailable part as "gate unavailable" instead of pretending it passed.
 
 Commands use placeholders. Fill them from the project's own instructions. Never hard-code a project name, module or path.
 
@@ -94,15 +94,16 @@ dryer -s Source -s Plugins          # a whole project; seconds, not minutes
 - A large cluster (many functions that differ only in literals, such as rows of settings written as constructors) is one finding: name the cluster and its size, do not list its pairs.
 - `dryer --members` also compares the UPROPERTY bundles of UCLASS/USTRUCT bodies as their own kind of candidate. Use it when reviewing config structs: two classes carrying the same bundle are a candidate for one shared USTRUCT. It is opt-in because most reviews do not need it.
 
-## 5. mutator — test thoroughness — **C++ scan only**
+## 5. mutator — test thoroughness — **opt-in C++ execution preview**
 
 ```
 mutator --scan --no-coverage -s Source    # lists mutation sites per file
 ```
 
 - `--scan` works for C++ today: it lists every site (`==`/`!=`, boundary comparisons, arithmetic, `&&`/`||`, deleted `!` and unary `-`, `true`/`false`, `0`/`1`, and every `if`/`while`/`for`/`do` condition wrapped in `!()`). Excluded, as uncompilable or not runtime behavior: preprocessor lines, `constexpr`/`consteval`/`static_assert`, template arguments, array sizes, enum and `case` values, default arguments, and the arguments of `check`/`ensure`/`verify`/logging macros. Sites inside rewritten macros are dropped.
-- A C++ mutation **run** (mutating and rebuilding) is not built yet — it needs the schemata runner (one compile for all mutants, one editor boot per batch). A run prints "mutation runs for C++ are not built yet" and exits 0 without mutating anything.
-- Until runs exist, judge test thoroughness by review: every branch of changed logic reached by an assertion, and the scan's site list as the checklist.
+- For execution, use an explicitly approved writable, disposable project workspace and an installed Win64 x64 shared Development Editor target. Do not opt in on a live checkout. With other editors closed, select one implementation file and at most 16 sites using `mutator --unreal-target <EditorTarget> --test-filter <Filter> --lines <Line,...> <File>`. Build and test the original source first; each compilable mutation is then rebuilt and tested in a fresh editor. The schema experiment is not a gate. Results from older runs are not reused.
+- Count only completed trials from the selected build and test set. List compiler exclusions separately as unverified. A failed baseline, invalid build, crash, timeout or incomplete trial blocks the run; do not report an earlier snapshot as current. The tool restores the originals and rebuilds clean editor binaries before writing metrics. If `target/ubmut-pending.json` remains, stop and follow the tool README's recovery steps before using that workspace.
+- Without an approved disposable workspace, report the execution gate as unavailable. Use the scan's site list to review whether every branch of changed logic is reached by an assertion.
 
 ## Several agents at once
 
