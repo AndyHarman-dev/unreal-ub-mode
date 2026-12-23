@@ -29,10 +29,14 @@ Commands use placeholders. Fill them from the project's own instructions. Never 
 
 ## 3. crapper — complexity and coverage
 
+For the CRAP gate, run this from the Unreal project root after a fresh editor build:
+
 ```
-crapper --test-filter <filter> <changed .cpp/.h files, or the module's Source dir>
-crapper --no-coverage <same>        # complexity only, no editor run
+crapper --test-filter <automation test prefix> <changed C++ files or module Source dir>
 ```
+
+- **Do not pass `--no-coverage` for this gate.** That flag explicitly skips the editor and OpenCppCoverage. It reports complexity only, with coverage and CRAP marked `N/A`. Report it as **not measured**, not as unavailable or 0%.
+- To report why coverage is unavailable, attempt the measurement first and quote the actual error. Do not infer a missing tool from a complexity-only run. Confirm a fresh measurement from the automation results and coverage values, not the presence of a tool on PATH or a prior snapshot.
 
 Coverage (Unreal, Windows):
 - crapper checks the build first. Every module that owns a scored file must be in its `Binaries/Win64/UnrealEditor.modules` with a DLL newer than the module's sources. Otherwise it stops with `build stale: rebuild first` and exit 3. Rebuild (section 1), then rerun. Never report that as 0%.
@@ -90,6 +94,7 @@ dryer --changed                     # the files you added or edited (git or Perf
 dryer -s Source -s Plugins          # a whole project; seconds, not minutes
 ```
 
+- `--changed` (all three tools) uses the closest `.git` or Perforce config at or above `--root`. Under Git it also lists the edits inside nested repositories and submodules, such as a plugin with its own `.git`, except under skipped directories (`ThirdParty/`, build output). Exit 4 means no scan ran because no eligible file was selected; it is never a pass. If only tests changed, rerun with `--include-tests`; if selection is uncertain, pass the files explicitly without `--changed`.
 - Default threshold 0.82. Review every candidate in the files you changed; a pair outside them is context, not a task.
 - Function bodies are compared. Logging, assert and profiling macros written as statements are left out, `LOCTEXT` is a literal, and boilerplate overrides (`GetLifetimeReplicatedProps`, `StartupModule`, `ShutdownModule`, `PostEditChangeProperty`, `IsDataValid`, `GetPrimaryAssetId`) are not compared.
 - A deliberate copy is marked `// dryer:ignore` on the line above the function. A name every class in the project repeats goes under `[dryer] ignore_functions` in `.ubmode/unreal.toml`; that is a project decision, so propose it instead of adding it.
